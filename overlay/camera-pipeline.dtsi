@@ -1,0 +1,101 @@
+/*
+ * Pcam 5C (OV5640) on KV260 connector J9, added to the overlay generated from the XSA.
+ * Describes what the generator cannot see: the sensor on the I2C switch, its power and clock,
+ * and the video links CSI-2 RX -> demosaic -> gamma -> subset converter -> VDMA (/dev/video0).
+ */
+
+&gpio_camera {
+    /* Line 0 = camera power (CAM_PWUP), 1 = pipeline reset, 2/3 = demosaic/gamma reset (active low). */
+    xlnx,tri-default = <0>;
+    xlnx,tri-default-2 = <0>;
+    xlnx,dout-default = <0>;
+    xlnx,dout-default-2 = <1>;
+    pipeline-reset-release {
+        gpio-hog;
+        gpios = <1 0>;
+        output-low;
+    };
+};
+
+&demosaic_pcam { reset-gpios = <&gpio_camera 2 1>; };
+&gamma_pcam { reset-gpios = <&gpio_camera 3 1>; };
+&mipi_csi_port0csi2_pcam { xlnx,video-width = <8>; };
+&mipi_csi_port1csi2_pcam { xlnx,video-width = <8>; };
+&gamma_outgamma_pcam { remote-endpoint = <&camera_subset_in>; };
+
+&mipi_csi_incsi2_pcam {
+    bus-type = <4>;            /* MIPI CSI-2 D-PHY, 2 lanes */
+    clock-lanes = <0>;
+    data-lanes = <1 2>;
+    remote-endpoint = <&pcam_sensor_out>;
+};
+
+&amba {
+    pcam_xclk: pcam-xclk {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <12000000>;
+    };
+
+    /* CAM_PWUP via GPIO line 0; Digilent requires >= 50 ms before the first I2C access. */
+    pcam_power: regulator-pcam {
+        compatible = "regulator-fixed";
+        regulator-name = "pcam-power";
+        gpio = <&gpio_camera 0 0>;
+        enable-active-high;
+        startup-delay-us = <100000>;
+        off-on-delay-us = <100000>;
+    };
+
+    camera_subset {
+        compatible = "xlnx,axis-subsetconv-1.1";
+        ports {
+            #address-cells = <1>;
+            #size-cells = <0>;
+            port@0 { reg = <0>; camera_subset_in: endpoint { remote-endpoint = <&gamma_outgamma_pcam>; }; };
+            port@1 { reg = <1>; camera_subset_out: endpoint { remote-endpoint = <&camera_capture_in>; }; };
+        };
+    };
+
+    camera_capture {
+        compatible = "xlnx,video";
+        dmas = <&vdma_camera 1>;
+        dma-names = "port0";
+        ports {
+            #address-cells = <1>;
+            #size-cells = <0>;
+            port@0 { reg = <0>; direction = "input"; camera_capture_in: endpoint { remote-endpoint = <&camera_subset_out>; }; };
+        };
+    };
+};
+
+&iic_camera {
+    /* KV260 I2C switch U18 at 0x74; connector J9 is on channel 2. */
+    i2c-mux@74 {
+        compatible = "nxp,pca9546";
+        reg = <0x74>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        i2c-mux-idle-disconnect;
+        i2c@2 {
+            reg = <2>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            camera@3c {
+                compatible = "ovti,ov5640";
+                reg = <0x3c>;
+                clocks = <&pcam_xclk>;
+                clock-names = "xclk";
+                DOVDD-supply = <&pcam_power>;   /* AVDD/DVDD come from the module itself */
+                port {
+                    pcam_sensor_out: endpoint {
+                        bus-type = <4>;
+                        clock-lanes = <0>;
+                        data-lanes = <1 2>;
+                        remote-endpoint = <&mipi_csi_incsi2_pcam>;
+                    };
+                };
+            };
+        };
+    };
+};
