@@ -1,11 +1,11 @@
 {
   "schema": "xilinx.com:schema:json_instance:1.0",
   "ip_inst": {
-    "xci_name": "system_axis_rgb8_to_bgr8_0",
-    "cell_name": "axis_rgb8_to_bgr8",
+    "xci_name": "system_axis_gbr8_to_rgb8_0",
+    "cell_name": "axis_gbr8_to_rgb8",
     "component_reference": "xilinx.com:ip:axis_subset_converter:1.1",
     "ip_revision": "28",
-    "gen_directory": "../../../../../../kv260_vision.gen/sources_1/bd/system/ip/system_axis_rgb8_to_bgr8_0",
+    "gen_directory": "../../../../../../kv260_vision.gen/sources_1/bd/system/ip/system_axis_gbr8_to_rgb8_0",
     "parameters": {
       "component_parameters": {
         "S_TDATA_NUM_BYTES": [ { "value": "3", "value_src": "user", "value_permission": "bd_and_user", "resolve_type": "user", "format": "long", "usage": "all" } ],
@@ -33,7 +33,7 @@
         "TKEEP_REMAP": [ { "value": "tkeep[2:0]", "resolve_type": "user", "usage": "all" } ],
         "TSTRB_REMAP": [ { "value": "tstrb[2:0]", "resolve_type": "user", "usage": "all" } ],
         "TLAST_REMAP": [ { "value": "tlast[0]", "resolve_type": "user", "usage": "all" } ],
-        "Component_Name": [ { "value": "system_axis_rgb8_to_bgr8_0", "resolve_type": "user", "usage": "all" } ]
+        "Component_Name": [ { "value": "system_axis_gbr8_to_rgb8_0", "resolve_type": "user", "usage": "all" } ]
       },
       "model_parameters": {
         "C_FAMILY": [ { "value": "zynquplus", "resolve_type": "generated", "usage": "all" } ],
@@ -66,7 +66,7 @@
         "IPCONTEXT": [ { "value": "IP_Integrator" } ],
         "IPREVISION": [ { "value": "28" } ],
         "MANAGED": [ { "value": "TRUE" } ],
-        "OUTPUTDIR": [ { "value": "../../../../../../kv260_vision.gen/sources_1/bd/system/ip/system_axis_rgb8_to_bgr8_0" } ],
+        "OUTPUTDIR": [ { "value": "../../../../../../kv260_vision.gen/sources_1/bd/system/ip/system_axis_gbr8_to_rgb8_0" } ],
         "SELECTEDSIMMODEL": [ { "value": "" } ],
         "SHAREDDIR": [ { "value": "../../ipshared" } ],
         "SWVERSION": [ { "value": "2023.1" } ],
@@ -166,7 +166,7 @@
           "parameters": {
             "POLARITY": [ { "value": "ACTIVE_LOW", "value_src": "constant", "value_permission": "bd", "resolve_type": "generated", "is_ips_inferred": true, "is_static_object": false } ],
             "INSERT_VIP": [ { "value": "0", "resolve_type": "user", "format": "long", "usage": "simulation.rtl", "is_ips_inferred": true, "is_static_object": false } ],
-            "TYPE": [ { "value": "INTERCONNECT", "resolve_type": "generated", "is_ips_inferred": true, "is_static_object": false } ]
+            "TYPE": [ { "value": "INTERCONNECT", "value_permission": "bd", "resolve_type": "generated", "is_ips_inferred": true, "is_static_object": false } ]
           },
           "port_maps": {
             "RST": [ { "physical_name": "aresetn" } ]
@@ -185,7 +185,7 @@
             "ASSOCIATED_PORT": [ { "value": "", "value_permission": "bd", "resolve_type": "generated", "is_ips_inferred": true, "is_static_object": false } ],
             "ASSOCIATED_RESET": [ { "value": "aresetn", "value_permission": "bd", "resolve_type": "generated", "is_ips_inferred": true, "is_static_object": false } ],
             "INSERT_VIP": [ { "value": "0", "resolve_type": "user", "format": "long", "usage": "simulation.rtl", "is_ips_inferred": true, "is_static_object": false } ],
-            "ASSOCIATED_CLKEN": [ { "value": "aclken", "resolve_type": "generated", "is_ips_inferred": true, "is_static_object": false } ]
+            "ASSOCIATED_CLKEN": [ { "value": "aclken", "value_permission": "bd", "resolve_type": "generated", "is_ips_inferred": true, "is_static_object": false } ]
           },
           "port_maps": {
             "CLK": [ { "physical_name": "aclk" } ]

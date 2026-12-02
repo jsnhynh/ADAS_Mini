@@ -5,20 +5,15 @@
  */
 
 &gpio_camera {
-    /* Line 0 = camera power (CAM_PWUP), 1 = pipeline reset, 2/3 = demosaic/gamma reset (active low). */
+    /* Line 0 = camera power (CAM_PWUP), 1/2 = demosaic/gamma reset (active low, the drivers release them). */
     xlnx,tri-default = <0>;
     xlnx,tri-default-2 = <0>;
     xlnx,dout-default = <0>;
-    xlnx,dout-default-2 = <1>;
-    pipeline-reset-release {
-        gpio-hog;
-        gpios = <1 0>;
-        output-low;
-    };
+    xlnx,dout-default-2 = <0>;
 };
 
-&demosaic_pcam { reset-gpios = <&gpio_camera 2 1>; };
-&gamma_pcam { reset-gpios = <&gpio_camera 3 1>; };
+&demosaic_pcam { reset-gpios = <&gpio_camera 1 1>; };
+&gamma_pcam { reset-gpios = <&gpio_camera 2 1>; };
 &mipi_csi_port0csi2_pcam { xlnx,video-width = <8>; };
 &mipi_csi_port1csi2_pcam { xlnx,video-width = <8>; };
 &gamma_outgamma_pcam { remote-endpoint = <&camera_subset_in>; };

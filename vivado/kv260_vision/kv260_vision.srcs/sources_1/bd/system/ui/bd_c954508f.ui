@@ -1,0 +1,73 @@
+{
+   "ActiveEmotionalView":"Default View",
+   "Default View_ScaleFactor":"0.900181",
+   "Default View_TopLeft":"-134,-517",
+   "ExpandedHierarchyInLayout":"",
+   "guistr":"# # String gsaved with Nlview 7.5.8 2022-09-21 7111 VDI=41 GEI=38 GUI=JA:10.0
+#  -string -flagsOSRD
+preplace port mipi_phy_if_0 -pg 1 -lvl 0 -x 0 -y 470 -defaultsOSRD
+preplace port pcam_enable -pg 1 -lvl 11 -x 3610 -y 760 -defaultsOSRD
+preplace port pcam_iic -pg 1 -lvl 11 -x 3610 -y 600 -defaultsOSRD
+preplace inst zynq_ultra_ps_e_0 -pg 1 -lvl 8 -x 2680 -y 560 -defaultsOSRD
+preplace inst dpuczdx8g_0 -pg 1 -lvl 7 -x 2180 -y 530 -defaultsOSRD
+preplace inst clk_wiz_0 -pg 1 -lvl 1 -x 110 -y 720 -defaultsOSRD
+preplace inst xlconcat_0 -pg 1 -lvl 7 -x 2180 -y 850 -defaultsOSRD
+preplace inst csi2_pcam -pg 1 -lvl 3 -x 770 -y 530 -defaultsOSRD
+preplace inst demosaic_pcam -pg 1 -lvl 4 -x 1080 -y 250 -defaultsOSRD
+preplace inst gamma_pcam -pg 1 -lvl 5 -x 1410 -y 250 -defaultsOSRD
+preplace inst axis_gbr8_to_rgb8 -pg 1 -lvl 6 -x 1770 -y 260 -defaultsOSRD
+preplace inst vdma_camera -pg 1 -lvl 7 -x 2180 -y 280 -defaultsOSRD
+preplace inst iic_camera -pg 1 -lvl 10 -x 3450 -y 620 -defaultsOSRD
+preplace inst gpio_camera -pg 1 -lvl 10 -x 3450 -y 780 -defaultsOSRD
+preplace inst rst_camera_bus_150 -pg 1 -lvl 2 -x 400 -y 570 -defaultsOSRD
+preplace inst camera_demosaic_reset_bit -pg 1 -lvl 2 -x 400 -y 290 -defaultsOSRD
+preplace inst camera_gamma_reset_bit -pg 1 -lvl 3 -x 770 -y 80 -defaultsOSRD
+preplace inst camera_demosaic_reset_and -pg 1 -lvl 3 -x 770 -y 280 -defaultsOSRD
+preplace inst camera_gamma_reset_and -pg 1 -lvl 4 -x 1080 -y 70 -defaultsOSRD
+preplace inst axi_ctrl -pg 1 -lvl 9 -x 3140 -y 560 -defaultsOSRD
+preplace inst rst_dsp_400 -pg 1 -lvl 6 -x 1770 -y 850 -defaultsOSRD
+preplace inst rst_dpu_200 -pg 1 -lvl 6 -x 1770 -y 630 -defaultsOSRD
+preplace netloc camera_demosaic_reset_and_Res 1 3 1 N 280
+preplace netloc camera_demosaic_reset_bit_Dout 1 2 1 NJ 290
+preplace netloc camera_gamma_reset_and_Res 1 4 1 1240 70n
+preplace netloc camera_gamma_reset_bit_Dout 1 3 1 NJ 80
+preplace netloc clk_wiz_0_clk_out1 1 1 6 210J 700 580J 710 NJ 710 NJ 710 1580 520 1950J
+preplace netloc clk_wiz_0_clk_out2 1 1 7 NJ 710 570 660 NJ 660 NJ 660 1570 530 1940 660 2370
+preplace netloc clk_wiz_0_clk_out3 1 1 9 200 670 610 650 920 340 1250 340 1570 340 1980 650 2380 720 3000 680 3300
+preplace netloc clk_wiz_0_locked 1 1 5 220 690 NJ 690 NJ 690 NJ 690 1600
+preplace netloc csi2_pcam_csirxss_csi_irq 1 3 4 910 950 NJ 950 NJ 950 1980J
+preplace netloc dpuczdx8g_0_dpu0_interrupt 1 6 2 2000 760 2360
+preplace netloc gpio_camera_gpio2_io_o 1 1 10 230 230 620 960 NJ 960 NJ 960 NJ 960 NJ 960 NJ 960 NJ 960 NJ 960 3590
+preplace netloc iic_camera_iic2intc_irpt 1 6 5 2000 950 NJ 950 NJ 950 3310J 700 3590
+preplace netloc rst_camera_bus_150_interconnect_aresetn 1 2 7 590 700 NJ 700 NJ 700 1570J 730 NJ 730 NJ 730 3010J
+preplace netloc rst_camera_bus_150_peripheral_aresetn 1 2 8 600 20 910 160 NJ 160 1580 350 1970 940 NJ 940 NJ 940 3280
+preplace netloc rst_dpu_200_peripheral_aresetn 1 6 1 1960 590n
+preplace netloc rst_dsp_400_peripheral_aresetn 1 6 1 1950 550n
+preplace netloc vdma_camera_s2mm_introut 1 6 2 1990 400 2360
+preplace netloc xlconcat_0_dout 1 7 1 2390 650n
+preplace netloc zynq_ultra_ps_e_0_pl_clk0 1 0 9 20 810 NJ 810 NJ 810 NJ 810 NJ 810 1570J 740 NJ 740 NJ 740 2970
+preplace netloc zynq_ultra_ps_e_0_pl_resetn0 1 0 9 20 630 230 680 NJ 680 NJ 680 NJ 680 1590 750 NJ 750 NJ 750 2980
+preplace netloc axi_ctrl_M00_AXI 1 6 4 2000 710 NJ 710 2990J 440 3280
+preplace netloc axi_ctrl_M01_AXI 1 2 8 630 410 NJ 410 NJ 410 NJ 410 NJ 410 NJ 410 NJ 410 3300
+preplace netloc axi_ctrl_M02_AXI 1 3 7 920 140 NJ 140 NJ 140 NJ 140 NJ 140 NJ 140 3270
+preplace netloc axi_ctrl_M03_AXI 1 4 6 1250 150 NJ 150 NJ 150 NJ 150 NJ 150 3290
+preplace netloc axi_ctrl_M04_AXI 1 6 4 2000 160 NJ 160 NJ 160 3310
+preplace netloc axi_ctrl_M05_AXI 1 9 1 N 600
+preplace netloc axi_ctrl_M06_AXI 1 9 1 3290 620n
+preplace netloc axis_gbr8_to_rgb8_M_AXIS 1 6 1 1970 240n
+preplace netloc csi2_pcam_video_out 1 3 1 910 240n
+preplace netloc demosaic_pcam_m_axis_video 1 4 1 N 240
+preplace netloc dpuczdx8g_0_DPU0_M_AXI_DATA0 1 7 1 2360 470n
+preplace netloc dpuczdx8g_0_DPU0_M_AXI_DATA1 1 7 1 2380 490n
+preplace netloc dpuczdx8g_0_DPU0_M_AXI_INSTR 1 7 1 2360 530n
+preplace netloc gamma_pcam_m_axis_video 1 5 1 N 240
+preplace netloc gpio_camera_GPIO 1 10 1 NJ 760
+preplace netloc iic_camera_IIC 1 10 1 NJ 600
+preplace netloc mipi_phy_if_0_1 1 0 3 NJ 470 NJ 470 NJ
+preplace netloc vdma_camera_M_AXI_S2MM 1 7 1 2390 260n
+preplace netloc zynq_ultra_ps_e_0_M_AXI_HPM0_LPD 1 8 1 N 540
+levelinfo -pg 1 0 110 400 770 1080 1410 1770 2180 2680 3140 3450 3610
+pagesize -pg 1 -db -bbox -sgen -140 0 3750 970
+"
+}
+0

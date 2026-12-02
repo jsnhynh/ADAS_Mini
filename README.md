@@ -14,7 +14,7 @@ device-tree-compiler (sudo apt install device-tree-compiler) for the overlay
 
 balenaEtcher to flash the SD card
 
-**kv260cam.py:** camera tool, runs on the KV260.
+**kv260cam.py:** camera and HDMI tool, runs on the KV260.
 
 **firmware:** bitstream and overlay, copied to the board.
 
