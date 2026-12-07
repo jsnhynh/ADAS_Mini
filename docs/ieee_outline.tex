@@ -1,0 +1,180 @@
+% IEEE paper outline for ADAS_Mini
+% Built on the IEEEtran conference class. Each section lists what it should
+% contain; replace the notes with prose as the paper is written.
+
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+
+\begin{document}
+
+\title{Low-Latency Camera-to-Display Vehicle Detection on the AMD Kria KV260\\with Hardware Frame Downscaling}
+
+\author{\IEEEauthorblockN{Author Name(s)}
+\IEEEauthorblockA{\textit{Department, University}\\
+City, Country \\
+email@domain}
+}
+
+\maketitle
+
+% ---------------------------------------------------------------------------
+\begin{abstract}
+\textit{Outline:} one paragraph. Problem (ADAS-style detection needs a live camera
+feed and a model input at the same time). Approach (Pcam 5C into the KV260 PL, a
+hardware scaler producing a 512$\times$288 stream beside the 1280$\times$720 stream,
+DPU B4096 running a vehicle detector). Result (frame rate, latency, detection
+quality on the board). Main finding (where the CPU time goes once the FPGA does the resize).
+\end{abstract}
+
+\begin{IEEEkeywords}
+FPGA, Zynq UltraScale+, KV260, DPU, Vitis AI, camera pipeline, image scaling,
+vehicle detection, DisplayPort, PetaLinux
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+\begin{itemize}[leftmargin=*]
+  \item Motivation: driver-assistance and vehicle detection need low, predictable latency from sensor to decision.
+  \item Why an embedded platform: power and cost against a desktop GPU; the KV260 couples an FPGA fabric with an ARM Linux host and a DPU.
+  \item Problem statement: the model wants 512$\times$288 input, the display and recording want 1280$\times$720, and software resizing and colour correction consume the CPU that also runs the detector.
+  \item Contributions (list 3--4):
+    \begin{enumerate}[label=(\arabic*)]
+      \item A Vivado design that scales the camera stream in hardware and feeds two DMA paths.
+      \item A Linux driver and overlay setup that exposes both streams to user space.
+      \item A detection pipeline on the DPU with a measured CPU budget.
+      \item A profiling method and an overlay-drawing analysis (hardware layers versus FPGA box drawing).
+    \end{enumerate}
+  \item Paper organisation paragraph.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Related Work}
+\begin{itemize}[leftmargin=*]
+  \item Embedded object detection on FPGA and SoC platforms (DPU-based and HLS-based designs).
+  \item Hardware image scaling and video pipelines (VDMA, VPSS, polyphase filters).
+  \item Camera-to-display systems with hardware overlay (DisplayPort video and graphics layers).
+  \item Gap: few published end-to-end systems that document the CPU cost of the software path around the detector.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{System Overview}
+\begin{itemize}[leftmargin=*]
+  \item Block diagram (reuse the data-path diagram from \texttt{docs/hw\_downscale\_and\_overlay.md}).
+  \item Hardware: KV260, Pcam 5C camera over CSI-2, HDMI/DisplayPort output.
+  \item Software: PetaLinux 2023.1, Vitis AI 3.5, \texttt{kv260cam.py}, \texttt{vehicle\_detection/detect.py}.
+  \item Versioning constraint: bitstream, device-tree overlay, kernel configuration and application must come from the same build.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Hardware Design}
+\subsection{Camera capture and image processing chain}
+\begin{itemize}[leftmargin=*]
+  \item CSI-2 receiver, demosaic, gamma LUT, subset convolution.
+  \item Full-resolution path: 1280$\times$720 to VDMA to DDR (HP2).
+\end{itemize}
+\subsection{Hardware downscaler}
+\begin{itemize}[leftmargin=*]
+  \item Broadcaster splitting the stream into two outputs.
+  \item VPSS scaler (6-tap polyphase filter) producing 512$\times$288.
+  \item Second VDMA on HP3; register map (0x8106\_0000 for VDMA, 0x8108\_0000 for scaler).
+  \item Reset control through AXI GPIO channel 2 bit 2.
+  \item Stall behaviour: the broadcaster stalls if either output stalls; both devices must be opened.
+\end{itemize}
+\subsection{Resource and timing summary}
+\begin{itemize}[leftmargin=*]
+  \item Table: LUT, FF, BRAM, DSP use; DPU size B4096; clock configuration (\texttt{clk\_wiz}).
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Software Design}
+\subsection{Kernel and device tree}
+\begin{itemize}[leftmargin=*]
+  \item Device-tree overlay (\texttt{pl.dtsi}, \texttt{camera-pipeline.dtsi}); interrupt assignment (SPI 93 for scaled VDMA).
+  \item Kernel configuration for camera support.
+\end{itemize}
+\subsection{Capture and pairing of the two streams}
+\begin{itemize}[leftmargin=*]
+  \item \texttt{/dev/video0} (full) and \texttt{/dev/video1} (scaled).
+  \item Pairing by read order, not timestamp; frames can differ by one.
+\end{itemize}
+\subsection{Detection pipeline}
+\begin{itemize}[leftmargin=*]
+  \item CPU preprocessing: tone curve, int8 LUT for the DPU.
+  \item DPU execution and post-processing; distance estimate from box geometry.
+\end{itemize}
+\subsection{Display path}
+\begin{itemize}[leftmargin=*]
+  \item Current: CPU colour fix, box drawing, pipe to \texttt{gst-launch-1.0}, DisplayPort.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Experimental Setup}
+\begin{itemize}[leftmargin=*]
+  \item Board, camera, display, test scenes and lighting; recording protocol.
+  \item Tools: \texttt{modetest}, GStreamer, Python timing with \texttt{time.perf\_counter}.
+  \item Model: name, input size, quantisation, training data.
+  \item Measurement conditions: board measurements only; development-PC numbers labelled as such.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Results}
+\subsection{Scaling cost}
+\begin{itemize}[leftmargin=*]
+  \item Resize removed from CPU: 0.55 to 1.07 ms (development PC, single thread); to be re-measured on the board.
+  \item Tone curve on the scaled stream: about 0.18 ms.
+  \item Full colour fix on 512$\times$288 would cost 0.70 to 1.15 ms, so \texttt{SMALL\_SATURATE} is left off.
+\end{itemize}
+\subsection{Full-frame colour correction}
+\begin{itemize}[leftmargin=*]
+  \item Colour fix on 1280$\times$720 costs 4 to 6 ms per frame (development PC); the largest CPU item.
+\end{itemize}
+\subsection{Detection quality}
+\begin{itemize}[leftmargin=*]
+  \item Compare \texttt{cv2.resize} (bilinear) against the hardware 6-tap scaler: precision, recall, mAP on the same clips.
+  \item Table of results with a confidence interval or repeat count.
+\end{itemize}
+\subsection{End-to-end latency and frame rate}
+\begin{itemize}[leftmargin=*]
+  \item Capture-to-display latency; detection latency; sustained fps at 30 fps input.
+  \item Memory bandwidth: about 83 MB/s for full-frame CPU path at 30 fps.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Discussion}
+\begin{itemize}[leftmargin=*]
+  \item Where the CPU time goes once the resize is in hardware; why colour correction is the next bottleneck.
+  \item Overlay options: Idea A (DisplayPort video and graphics layers) and Idea B (box drawing in the FPGA); trade-offs in text rendering, latency and effort.
+  \item Box lag: boxes are drawn on newer frames, so fast objects lead their boxes by a frame or two.
+  \item Limitations: single camera, single model, board-only validation, two-stream pairing.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Conclusion and Future Work}
+\begin{itemize}[leftmargin=*]
+  \item Restate the main result in two or three sentences.
+  \item Future work: move colour correction into hardware (per-channel LUT and 3$\times$3 matrix, or sensor settings); implement the overlay layer (Idea A or B); timestamp-based stream pairing.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section*{Acknowledgment}
+\begin{itemize}[leftmargin=*]
+  \item Course, lab, supervisors, and tool licences (Vivado, PetaLinux, Vitis AI).
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\begin{thebibliography}{1}
+\bibitem{vitis}
+AMD, ``Vitis AI User Guide,'' version 3.5. \textit{(replace with exact reference)}
+\bibitem{kv260}
+AMD, ``Kria KV260 Vision AI Starter Kit,'' product documentation. \textit{(replace)}
+\bibitem{zynqdp}
+AMD, ``Zynq UltraScale+ MPSoC Technical Reference Manual,'' DisplayPort controller chapter. \textit{(replace)}
+\bibitem{yolo}
+\textit{Add the detector's original paper.}
+\end{thebibliography}
+
+\end{document}
