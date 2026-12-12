@@ -8,8 +8,8 @@ flowchart LR
     BC --> V0[VDMA camera] -->|HP2, 1280x720| DDR[(DDR)]
     BC --> SC[VPSS scaler] --> V1[VDMA scaled] -->|HP3, 512x288| DDR
     GPIO[AXI GPIO ch.2 bit 2] -.reset.-> SC
-    DDR -->|/dev/video0| DRAW[CPU: colour fix, draw boxes] --> DP[DisplayPort]
-    DDR -->|/dev/video1| PREP[CPU: tone curve, int8 LUT] --> DPU[DPU B4096]
+    DDR -->|full: camera_capture output 0| DRAW[CPU: colour fix, draw boxes] --> DP[DisplayPort]
+    DDR -->|small: camera_capture output 1| PREP[CPU: tone curve, int8 LUT] --> DPU[DPU B4096]
 ```
 
 | Block | Address | Interrupt (SPI) |
@@ -32,6 +32,10 @@ Things to know:
 
 ## The other bottleneck: drawing the overlay
 
+Idea A below is now implemented (`vehicle_detection/overlay_planes.py`), untested on hardware.
+It keeps the camera picture off the CPU by dropping the software colour fix from that path.
+See `overlay_planes_test_plan.md`.
+
 Boxes and labels are drawn into the full frame, so every 1280x720 frame (2.7 MB, about 83 MB/s
 at 30 fps) is colour-fixed by the CPU, drawn on, written down a pipe to `gst-launch-1.0` and
 copied to the display. `cv2.rectangle` and `cv2.putText` are probably a small part of that; the
@@ -47,7 +51,7 @@ The ZynqMP DisplayPort controller can blend a video layer and a graphics layer i
    only clears the old boxes and draws the new ones.
 
 No new FPGA logic, and labels with text stay easy. To check on the board: which planes and
-formats `modetest -M zynqmp-dpsub -p` reports, and whether per-pixel alpha works.
+formats `modetest -M xlnx -p` reports, and whether per-pixel alpha works.
 
 ### Idea B: draw boxes in the FPGA
 

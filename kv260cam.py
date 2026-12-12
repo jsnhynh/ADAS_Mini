@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """KV260 + Pcam 5C: camera in, HDMI out
 
+The FPGA gives two streams of each camera frame: full size and a copy shrunk in hardware for the
+detector. Neither delivers until both are streaming. Their /dev/video numbers are not fixed (the
+overlay registers the capture ports in reverse order), so full_device() and small_device() look
+them up by name.
+
 Live camera on HDMI (Ctrl+C stops):
     sudo kv260-cam
 
@@ -9,22 +14,35 @@ In Python (needs sudo):
     with kv260cam.Camera() as camera, kv260cam.Hdmi() as hdmi:
         for frame in camera.frames():    # 720 x 1280 x 3, R,G,B
             hdmi.show(frame)
+    camera.pairs() gives (frame, small) instead, small being 288 x 512 x 3.
 """
+import mmap
 import queue
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 WIDTH, HEIGHT = 1280, 720
+SMALL_WIDTH, SMALL_HEIGHT = 512, 288    # hardware downscaler output: the detector's input size
+ROTATE_180 = True    # the camera sits upside down on its stand: the sensor flips both ways
 
-# Software colour fix (pipeline has no colour correction): tone curve, then saturation
+# Colour fix (the pipeline has no colour correction): tone curve, then saturation.
+# HARDWARE_TONE: the tone curve is loaded into the FPGA's gamma table, so it costs no CPU and
+# reaches both streams. False: the CPU applies it, as before. Saturation is always on the CPU,
+# so the hardware overlay display (detect.py) shows none.
+HARDWARE_TONE = True
+GAMMA_BASE = 0x81020000    # v_gamma_lut registers (overlay/pl.dtsi)
 BLACK, WHITE = 28, 245    # levels mapped to 0 and 255
 CONTRAST = 0.5            # S-curve strength, 0 = none
 SATURATION = 1.7          # 1 = unchanged
+# The detector's small frame gets the tone curve only: a full colour fix on it costs as much CPU
+# as the resize the FPGA now does. True restores it, if detection turns out worse without.
+SMALL_SATURATE = False
 
 # OV5640 registers from Digilent's Zybo Pcam demo (address, value). Better colour than driver defaults
 DIGILENT_REGISTERS = [
@@ -63,10 +81,24 @@ def load_fpga():
     raise SystemExit('Camera not found: check the cable.')
 
 
+def capture_device(port):
+    """/dev/videoN of capture port 0 (full size) or 1 (scaled), from its media entity name."""
+    return sh('media-ctl', '-e', f'camera_capture output {port}').strip()
+
+
+def full_device():
+    return capture_device(0)
+
+
+def small_device():
+    return capture_device(1)
+
+
 def set_formats():
     """Frame size and format on every pipeline block; gamma 0.5."""
     bayer = f'SRGGB8_1X8/{WIDTH}x{HEIGHT}'    # sensor raw
     rgb = f'RBG888_1X24/{WIDTH}x{HEIGHT}'     # after demosaic (AMD 24-bit video)
+    small = f'RBG888_1X24/{SMALL_WIDTH}x{SMALL_HEIGHT}'    # after the scaler
     pads = [
         ('"ov5640 6-003c":0', bayer + '@1/30'),
         ('"81000000.mipi_csi2_rx_subsystem":0', bayer),
@@ -75,11 +107,18 @@ def set_formats():
         ('"81020000.v_gamma_lut":0', rgb),
         ('"axi:camera_subset":0', rgb),
         ('"axi:camera_subset":1', rgb),
+        ('"axi:camera_broadcaster":0', rgb),
+        ('"axi:camera_broadcaster":1', rgb),
+        ('"axi:camera_broadcaster":2', rgb),
+        ('"81080000.v_proc_ss":0', rgb),
+        ('"81080000.v_proc_ss":1', small),
     ]
     for pad, fmt in pads:
         sh('media-ctl', '-V', f'{pad} [fmt:{fmt} field:none]')
-    # VDMA memory format.
-    sh('v4l2-ctl', '-d', '/dev/video0', f'--set-fmt-video=width={WIDTH},height={HEIGHT},pixelformat=BGR3')
+    # VDMA memory formats.
+    sh('v4l2-ctl', '-d', full_device(), f'--set-fmt-video=width={WIDTH},height={HEIGHT},pixelformat=BGR3')
+    sh('v4l2-ctl', '-d', small_device(),
+       f'--set-fmt-video=width={SMALL_WIDTH},height={SMALL_HEIGHT},pixelformat=BGR3')
 
     # Gamma 0.5: brighter. Units of 0.1, 10 = off. Control names truncated by the driver.
     gamma_device = sh('media-ctl', '-e', '81020000.v_gamma_lut').strip()
@@ -89,8 +128,41 @@ def set_formats():
     sh('v4l2-ctl', '-d', gamma_device, '--set-ctrl=' + gamma_controls)
 
 
+def rotate_sensor():
+    """Sensor's horizontal and vertical flip on (ROTATE_180) or off. Costs no CPU per frame."""
+    sensor = sh('media-ctl', '-e', 'ov5640 6-003c').strip()
+    wanted = int(ROTATE_180)
+    # The driver skips a control whose value has not changed, and stream start may have
+    # rewritten the sensor's registers: set the other value first
+    for value in (1 - wanted, wanted):
+        sh('v4l2-ctl', '-d', sensor, f'--set-ctrl=horizontal_flip={value},vertical_flip={value}')
+
+
+def gamma_table():
+    """256 entries for the FPGA: gamma 0.5 (brighter, as set_formats asks of the driver), then
+    the tone curve."""
+    gamma = (255 * np.sqrt(np.arange(256) / 255) + 0.5).astype(np.uint8)
+    return tone_curve()[gamma]
+
+
+def load_gamma_table():
+    """gamma_table() into the three colour tables of v_gamma_lut, two entries per 32-bit word
+    (first one low). The driver loads its own tables at stream start: call after that."""
+    table = [int(v) for v in gamma_table()]
+    with open('/dev/mem', 'r+b', buffering=0) as mem:
+        with mmap.mmap(mem.fileno(), 0x10000, offset=GAMMA_BASE) as registers:
+            with memoryview(registers).cast('I') as words:    # whole-word writes
+                for base in (0x0800, 0x1000, 0x1800):
+                    for i in range(128):
+                        words[base // 4 + i] = table[2 * i] | table[2 * i + 1] << 16
+
+
 def write_sensor_registers():
-    """DIGILENT_REGISTERS to the OV5640 over I2C (bus 6, 0x3c). Call after stream start: it resets them."""
+    """DIGILENT_REGISTERS to the OV5640 over I2C (bus 6, 0x3c), the rotation and, with
+    HARDWARE_TONE, the FPGA's gamma table. Call after stream start: it resets them."""
+    rotate_sensor()
+    if HARDWARE_TONE:
+        load_gamma_table()
     for address, value in DIGILENT_REGISTERS:
         high_byte = address >> 8
         low_byte = address & 0xff
@@ -112,12 +184,20 @@ TONE_CURVE = tone_curve()
 
 
 def colour_fix(rgb):
-    """Tone curve, then push each pixel away from its grey by SATURATION."""
-    toned = cv2.LUT(rgb, TONE_CURVE)
+    """Tone curve (unless the FPGA did it), then push each pixel away from its grey by
+    SATURATION."""
+    toned = rgb if HARDWARE_TONE else cv2.LUT(rgb, TONE_CURVE)
     grey = cv2.cvtColor(toned, cv2.COLOR_RGB2GRAY)
     grey = cv2.cvtColor(grey, cv2.COLOR_GRAY2RGB)     # grey as 3 channels
     # SATURATION * toned + (1 - SATURATION) * grey, in place
     return cv2.addWeighted(toned, SATURATION, grey, 1 - SATURATION, 0, dst=grey)
+
+
+def fix_small(rgb):
+    """Colour fix for the detector's small frame. See SMALL_SATURATE."""
+    if SMALL_SATURATE:
+        return colour_fix(rgb)
+    return rgb if HARDWARE_TONE else cv2.LUT(rgb, TONE_CURVE)
 
 
 class Mailbox:
@@ -141,28 +221,42 @@ class Mailbox:
             return None
 
 
+def open_capture(device, width, height):
+    """Open a video device with GStreamer and read one frame."""
+    # Labelled BGR, bytes are R,G,B (subset converter order).
+    pipeline = ' ! '.join([
+        f'v4l2src device={device} io-mode=mmap',            # VDMA buffers
+        f'video/x-raw,format=BGR,width={width},height={height}',
+        'appsink drop=true max-buffers=1 sync=false',       # newest frame only
+    ])
+    capture = cv2.VideoCapture(pipeline, cv2.CAP_GSTREAMER)
+    ok, _ = capture.read()    # starts the stream
+    if not ok:
+        raise RuntimeError(f'Camera did not start on {device}')
+    return capture
+
+
 class Camera:
-    """Colour-fixed frames, up to 30 fps. frames() gives the newest.
+    """Colour-fixed frames, up to 30 fps. frames() or pairs() give the newest.
 
     Two threads keep the camera at full rate:
     - reader: drains the driver. Waiting frames starve its buffers.
     - colour: fixes the newest frame, 20 ms each. In the reader: 21-26 fps.
-    reader -> self.raw -> colour -> self.newest -> frames()
+    reader -> self.raw -> colour -> self.newest -> pairs() / frames()
+
+    Each item is a (full, small) pair. The two come from separate video devices and are matched
+    only by read order, so they can occasionally be one camera frame apart.
     """
 
     def __enter__(self):
         load_fpga()
         set_formats()
-        # Labelled BGR, bytes are R,G,B (subset converter order).
-        pipeline = ' ! '.join([
-            'v4l2src device=/dev/video0 io-mode=mmap',            # VDMA buffers
-            f'video/x-raw,format=BGR,width={WIDTH},height={HEIGHT}',
-            'appsink drop=true max-buffers=1 sync=false',         # newest frame only
-        ])
-        self.capture = cv2.VideoCapture(pipeline, cv2.CAP_GSTREAMER)
-        ok, _ = self.capture.read()    # starts the stream
-        if not ok:
-            raise RuntimeError('Camera did not start')
+        # Open both at once: the first read of either waits until both are streaming
+        with ThreadPoolExecutor(2) as pool:
+            full = pool.submit(open_capture, full_device(), WIDTH, HEIGHT)
+            small = pool.submit(open_capture, small_device(), SMALL_WIDTH, SMALL_HEIGHT)
+            self.capture = full.result()
+            self.small_capture = small.result()
         write_sensor_registers()
 
         self.raw = Mailbox()
@@ -178,31 +272,40 @@ class Camera:
         self.reader.join(timeout=2)
         self.raw.put(None)    # stop colour thread
         self.capture.release()
+        self.small_capture.release()
 
     def _read(self):
         """Reader thread."""
         while self.running:
             ok, frame = self.capture.read()
-            if not ok:
+            small_ok, small = self.small_capture.read()
+            if not (ok and small_ok):
                 self.raw.put(None)    # camera stopped
                 return
-            self.raw.put(frame)
+            self.raw.put((frame, small))
 
     def _colour(self):
         """Colour thread."""
         while True:
-            frame = self.raw.get()
-            if frame is None:
+            pair = self.raw.get()
+            if pair is None:
                 break
-            self.newest.put(colour_fix(frame))
-        self.newest.put(None)    # end frames()
+            frame, small = pair
+            self.newest.put((colour_fix(frame), fix_small(small)))
+        self.newest.put(None)    # end pairs()
+
+    def pairs(self):
+        """Yield the newest (frame, small): 720 x 1280 x 3 and 288 x 512 x 3, R,G,B.
+        Skips frames missed while busy."""
+        while True:
+            pair = self.newest.get(timeout=5)
+            if pair is None:    # camera stopped, or 5 s timeout
+                return
+            yield pair
 
     def frames(self):
-        """Yield the newest frame (720 x 1280 x 3, R,G,B). Skips frames missed while busy."""
-        while True:
-            frame = self.newest.get(timeout=5)
-            if frame is None:    # camera stopped, or 5 s timeout
-                return
+        """Yield the newest full frame (720 x 1280 x 3, R,G,B)."""
+        for frame, _ in self.pairs():
             yield frame
 
 

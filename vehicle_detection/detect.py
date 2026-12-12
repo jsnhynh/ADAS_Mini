@@ -1,8 +1,23 @@
 #!/usr/bin/env python3
 """KV260 vehicle detection: camera -> DPU -> boxes with distance -> HDMI
 
-    sudo python3 detect.py      (Ctrl+C stops)
-    sudo kv260-detect           (the same, on the detection SD image)
+    sudo python3 detect.py                  (Ctrl+C stops)
+    sudo python3 detect.py --cpu-overlay    (boxes drawn into the frame by the CPU, as before)
+    sudo python3 detect.py --classes person,bicycle,car    (any of the 80 COCO classes)
+    python3 detect.py --list-classes        (their names)
+    sudo python3 detect.py --model 1        (the 1-class model in models/; --model 5 likewise)
+    sudo python3 detect.py --model models/my.xmodel --names car,bus    (any other model file)
+
+A custom model must have the same kind of output as the default one (3 grids, 3 boxes per cell).
+If it was trained with other anchors, put them in a text file next to it (my.anchors, see
+load_anchors), or its boxes come out the wrong size. Its number of classes is read from the model. Their names come from --names, or
+from a text file next to the model (my.names, one name per line, in training order). Without
+either they are called object (one class) or class0, class1, ...
+    sudo kv260-detect                       (the same, on the detection SD image)
+
+By default the camera goes to the DisplayPort's video plane untouched, and boxes go on its
+graphics plane (overlay_planes.py). Contrast comes from the FPGA (kv260cam.HARDWARE_TONE);
+that picture gets no saturation boost.
 
 Each vehicle gets a box and a label such as "car 12 m 2.4 s": distance, then time to collision
 when it is closing in. Box colour: green far, yellow nearer, red close or about to be reached.
@@ -11,6 +26,7 @@ Model: OFA-YOLO (YOLOv5 style, 50 % pruned, trained on COCO) from the AMD Vitis 
 (pt_OFA-yolo_0.5_3.5.zip). Exported for a 512 x 288 input and compiled for our DPU
 (vivado/dpu_arch.json) into model.xmodel. License: MODEL-LICENSE.
 """
+import argparse
 import os
 import sys
 import time
@@ -23,10 +39,25 @@ import numpy as np
 import kv260cam
 
 MODEL = Path(__file__).resolve().parent / 'model.xmodel'
-INPUT_WIDTH, INPUT_HEIGHT = 512, 288    # model input: the 1280 x 720 frame, scaled down
+INPUT_WIDTH, INPUT_HEIGHT = kv260cam.SMALL_WIDTH, kv260cam.SMALL_HEIGHT    # model input, scaled in the FPGA
 
-# COCO class number -> name. The model knows 80 classes; we keep these
+# The model's 80 COCO classes, in its output order
+COCO = ['person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
+        'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat',
+        'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack',
+        'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball',
+        'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket',
+        'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple',
+        'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair',
+        'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse',
+        'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink',
+        'refrigerator', 'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier',
+        'toothbrush']
+
+# Class number in the model's output -> name: the classes kept. Set from the model and
+# --classes. The values below suit the default COCO model
 VEHICLES = {1: 'bicycle', 2: 'car', 3: 'motorcycle', 5: 'bus', 7: 'truck'}
+CLASSES = dict(VEHICLES)
 
 # The model outputs 3 grids, with cells 8, 16 and 32 input pixels wide. Each cell guesses
 # 3 boxes, each starting from one of these sizes (width, height in input pixels)
@@ -52,7 +83,8 @@ KEEP_FOR = 3          # frames a missed vehicle keeps its box
 # FOCAL_PX suits the dashcam video on the monitor, as the Pcam sees it. Set it again if the
 # camera, monitor or video change. Expect +-30 %
 FOCAL_PX = 445
-WIDTH_M = {'bicycle': 0.6, 'car': 1.8, 'motorcycle': 0.8, 'bus': 2.55, 'truck': 2.5}
+WIDTH_M = {'bicycle': 0.6, 'car': 1.8, 'motorcycle': 0.8, 'bus': 2.55, 'truck': 2.5,
+           'person': 0.5}    # classes not listed get no distance
 FAR_M = 10            # green beyond this
 NEAR_M = 5            # red closer than this, yellow between
 
@@ -76,12 +108,12 @@ FONT = cv2.FONT_HERSHEY_SIMPLEX
 class Detector:
     """Runs the model on the DPU and returns vehicle boxes."""
 
-    def __init__(self):
+    def __init__(self, model=MODEL):
         import vart    # Vitis AI runtime: only on the board
         import xir
 
         # Load the model and take its DPU part. Keep self.graph: the runner uses it
-        self.graph = xir.Graph.deserialize(str(MODEL))
+        self.graph = xir.Graph.deserialize(str(model))
         dpu_part = None
         for part in self.graph.get_root_subgraph().toposort_child_subgraph():
             if part.has_attr('device') and part.get_attr('device') == 'DPU':
@@ -102,11 +134,12 @@ class Detector:
             self.outputs.append(np.empty(tuple(tensor.dims), np.int8))
             self.scales.append(2.0 ** -tensor.get_attr('fix_point'))
 
-    def prepare(self, frame):
-        """Frame -> model input: 512 x 288, int8."""
-        small = cv2.resize(frame, (INPUT_WIDTH, INPUT_HEIGHT))
-        small = cv2.LUT(small, self.to_int8)
-        return small[np.newaxis]    # a batch of 1: 1 x 288 x 512 x 3
+        # Each cell has 3 guesses of 5 numbers plus one score per class
+        self.class_count = self.outputs[0].shape[-1] // 3 - 5
+
+    def prepare(self, small):
+        """Hardware-scaled frame (288 x 512 x 3) -> model input, int8."""
+        return cv2.LUT(small, self.to_int8)[np.newaxis]    # a batch of 1: 1 x 288 x 512 x 3
 
     def run(self, model_input):
         """Runs the DPU on a prepared input. Returns the vehicles, best first:
@@ -133,21 +166,21 @@ def sigmoid(x):
 def decode(grid, scale):
     """Candidate boxes in one output grid.
 
-    grid: rows x cols x 255 int8. Per cell, 3 guesses of 85 numbers:
-    box x, y, w, h, objectness ("something is here"), then 80 class scores.
-    Returns boxes (x1, y1, x2, y2 in model input pixels), scores, classes (index into VEHICLES)."""
+    grid: rows x cols x (3 * (5 + classes)) int8. Per cell, 3 guesses of 5 + classes numbers:
+    box x, y, w, h, objectness ("something is here"), then one score per class (80 for COCO).
+    Returns boxes (x1, y1, x2, y2 in model input pixels), scores, classes (index into CLASSES)."""
     rows, cols = grid.shape[0], grid.shape[1]
     cell = INPUT_WIDTH // cols    # 8, 16 or 32 pixels
-    grid = grid.reshape(rows, cols, 3, 85)
+    grid = grid.reshape(rows, cols, 3, grid.shape[2] // 3)
 
     # Only guesses with objectness >= MIN_SCORE can pass (score = objectness x class score)
     objectness = sigmoid(grid[:, :, :, 4].astype(np.float32) * scale)
     row, col, guess = np.nonzero(objectness >= MIN_SCORE)
-    values = sigmoid(grid[row, col, guess].astype(np.float32) * scale)    # their 85 numbers, 0..1
+    values = sigmoid(grid[row, col, guess].astype(np.float32) * scale)    # their numbers, 0..1
 
-    # Score = objectness x best vehicle class score
+    # Score = objectness x best score among the kept classes
     class_scores = values[:, 5:]
-    vehicle_scores = class_scores[:, list(VEHICLES)]
+    vehicle_scores = class_scores[:, list(CLASSES)]
     classes = vehicle_scores.argmax(axis=1)
     scores = values[:, 4] * vehicle_scores.max(axis=1)
 
@@ -189,7 +222,7 @@ def pick_boxes(boxes, scores, classes):
     # sometimes calls one vehicle both car and truck
     kept = cv2.dnn.NMSBoxes(nms_boxes, nms_scores, MIN_SCORE, MAX_OVERLAP)
 
-    names = list(VEHICLES.values())
+    names = list(CLASSES.values())
     found = []
     for k in np.reshape(kept, -1):
         i = nms_index[k]
@@ -307,12 +340,17 @@ def time_to_collision(vehicle):
 
 
 def label_and_colour(vehicle):
-    """Label such as 'car 12 m 2.4 s', and the box colour."""
+    """Label such as 'car 12 m 2.4 s', and the box colour. Classes without a known width
+    (WIDTH_M) get no distance: just the name, and a green box unless the TTC says otherwise."""
     box = vehicle.box
-    distance = FOCAL_PX * WIDTH_M[vehicle.name] / max(box[2] - box[0], 1)
-    text = f'{vehicle.name} {distance:.0f} m'
+    if vehicle.name not in WIDTH_M:
+        distance = None
+        text = vehicle.name
+    else:
+        distance = FOCAL_PX * WIDTH_M[vehicle.name] / max(box[2] - box[0], 1)
+        text = f'{vehicle.name} {distance:.0f} m'
 
-    if distance > FAR_M:
+    if distance is None or distance > FAR_M:
         colour = GREEN
     elif distance > NEAR_M:
         colour = YELLOW
@@ -344,39 +382,206 @@ def draw(frame, box, text, colour):
     cv2.putText(frame, text, (x1 + 3, top + text_height + 2), FONT, 0.55, BLACK, 1, cv2.LINE_AA)
 
 
-# ---------------------------------------------------------------- main loop
+# ---------------------------------------------------------------- main loops
 
-def main():
-    if os.geteuid() != 0:
-        sys.exit('Run with sudo: the DPU and camera need root.')
-    kv260cam.load_fpga()    # the bitstream holds the DPU too
-    detector = Detector()
-    tracker = Tracker()
+class FrameRate:
+    """Prints the frame rate, and the time spent drawing and showing, every 30 frames."""
 
-    # A second thread runs the DPU on one frame while this one prepares the next frame and
-    # draws the last: about 27 fps instead of 22. The picture shows one frame late
-    with kv260cam.Camera() as camera, kv260cam.Hdmi() as hdmi, ThreadPoolExecutor(1) as dpu_thread:
-        print('Vehicle detection on HDMI, Ctrl+C stops.')
-        frames = camera.frames()
-        frame = next(frames)
-        job = dpu_thread.submit(detector.run, detector.prepare(frame))
-        count = 0
-        start = time.monotonic()
+    def __init__(self):
+        self.count = 0
+        self.display_seconds = 0.0
+        self.start = time.monotonic()
 
-        for next_frame in frames:
-            model_input = detector.prepare(next_frame)
+    def frame(self, display_seconds):
+        self.count += 1
+        self.display_seconds += display_seconds
+        if self.count % 30 == 0:
+            fps = self.count / (time.monotonic() - self.start)
+            print(f'{fps:.1f} fps, draw + show {1000 * self.display_seconds / 30:.1f} ms')
+            self.display_seconds = 0.0
+
+
+def run_planes(detector, tracker, dpu_thread):
+    """Camera on the video plane, boxes on the graphics plane. The CPU never sees the picture."""
+    from overlay_planes import OverlayPlanes
+    from v4l2_capture import DmabufCamera
+
+    # Order matters: the display lets go of the camera buffers before the camera frees them
+    with DmabufCamera() as camera, OverlayPlanes(kv260cam.WIDTH, kv260cam.HEIGHT) as planes:
+        print('Vehicle detection on HDMI (hardware overlay), Ctrl+C stops.')
+        pairs = camera.pairs()
+        frame, small = next(pairs)
+        job = dpu_thread.submit(detector.run, detector.prepare(small))
+        rate = FrameRate()
+
+        for next_frame, next_small in pairs:
+            model_input = detector.prepare(next_small)
             found = job.result()                                  # vehicles in frame: waits for the DPU
             job = dpu_thread.submit(detector.run, model_input)    # DPU starts on next_frame
 
+            boxes = []
             for vehicle in tracker.update(found):
                 text, colour = label_and_colour(vehicle)
-                draw(frame, vehicle.box, text, colour)
-            hdmi.show(frame)
+                boxes.append((vehicle.box, colour, text))
+            started = time.monotonic()
+            planes.draw_boxes(boxes)
+            planes.show(frame)    # includes waiting for the previous flip
+            rate.frame(time.monotonic() - started)
             frame = next_frame
 
-            count += 1
-            if count % 30 == 0:
-                print(f'{count / (time.monotonic() - start):.1f} fps')
+
+def run_cpu_overlay(detector, tracker, dpu_thread):
+    """Boxes drawn into the colour-fixed frame, which is piped to the player."""
+    with kv260cam.Camera() as camera, kv260cam.Hdmi() as hdmi:
+        print('Vehicle detection on HDMI (CPU overlay), Ctrl+C stops.')
+        pairs = camera.pairs()    # (full frame to draw on, small copy for the model)
+        frame, small = next(pairs)
+        job = dpu_thread.submit(detector.run, detector.prepare(small))
+        rate = FrameRate()
+
+        for next_frame, next_small in pairs:
+            model_input = detector.prepare(next_small)
+            found = job.result()                                  # vehicles in frame: waits for the DPU
+            job = dpu_thread.submit(detector.run, model_input)    # DPU starts on next_frame
+
+            vehicles = tracker.update(found)
+            started = time.monotonic()
+            for vehicle in vehicles:
+                text, colour = label_and_colour(vehicle)
+                draw(frame, vehicle.box, text, colour)
+            hdmi.show(frame)    # returns at once: the pipe write is on another thread
+            rate.frame(time.monotonic() - started)
+            frame = next_frame
+
+
+def model_names(count, given, model):
+    """Names of a model's `count` classes, in output order: --names, else the .names file next
+    to the model, else COCO for 80 classes, else placeholders. ValueError on a wrong number."""
+    names_file = Path(model).with_suffix('.names')
+    if given:
+        names, source = given.split(','), '--names'
+    elif names_file.exists():
+        names, source = names_file.read_text().splitlines(), names_file.name
+    elif count == len(COCO):
+        return list(COCO)
+    elif count == 1:
+        return ['object']
+    else:
+        return [f'class{i}' for i in range(count)]
+    names = [clean_name(n) for n in names if n.strip()]
+    if len(names) != count:
+        raise ValueError(f'{source} has {len(names)} names, the model has {count} classes')
+    return names
+
+
+def find_model(spec):
+    """--model value -> file: None is the default model, a number N is the one *_Ncls*.xmodel in
+    models/, anything else is a path. ValueError if there is no such file."""
+    if spec is None:
+        path = MODEL
+    elif spec.isdigit():
+        folder = MODEL.parent / 'models'
+        found = sorted(folder.glob(f'*_{int(spec)}cls*.xmodel'))
+        if len(found) != 1:
+            names = ', '.join(p.name for p in found) or 'none'
+            raise ValueError(f'--model {spec} needs exactly one *_{int(spec)}cls*.xmodel in '
+                             f'{folder}, found: {names}')
+        path = found[0]
+    else:
+        path = Path(spec)
+    if not path.is_file():
+        raise ValueError(f'No model file {path}')
+    return path
+
+
+def load_anchors(model):
+    """The anchors a model was trained with, into ANCHORS. From the .anchors file next to it: 18
+    numbers, width,height of 3 anchors for cell size 8, then 16, then 32, in model input
+    (512 x 288) pixels. Commas, spaces, brackets and # comments are ignored. Without the file
+    ANCHORS stays as it is (the default model's). Returns where they came from."""
+    path = Path(model).with_suffix('.anchors')
+    if not path.exists():
+        return 'default anchors'
+    lines = [line.split('#')[0] for line in path.read_text().splitlines()]
+    text = ' '.join(lines)
+    for character in '[](),':
+        text = text.replace(character, ' ')
+    numbers = [float(n) for n in text.split()]
+    if len(numbers) != 18 or min(numbers) <= 0:
+        raise ValueError(f'{path.name}: needs 18 positive numbers, has {len(numbers)}')
+    pairs = list(zip(numbers[0::2], numbers[1::2]))
+    ANCHORS.update({8: pairs[0:3], 16: pairs[3:6], 32: pairs[6:9]})
+    return path.name
+
+
+def clean_name(name):
+    return name.strip().replace('_', ' ').lower()
+
+
+def set_classes(spec=None, names=COCO):
+    """Which of the model's classes to keep, into CLASSES. names: all its class names, in output
+    order. spec: 'person,bicycle', 'vehicles' or 'all'; None means vehicles for a COCO model and
+    every class for any other. ValueError for unknown names."""
+    vehicles = [n for n in VEHICLES.values() if n in names]
+    if spec is None:
+        spec = 'vehicles' if list(names) == COCO else 'all'
+    chosen = {}
+    for name in [clean_name(n) for n in spec.split(',') if n.strip()]:
+        if name == 'all':
+            chosen.update(enumerate(names))
+        elif name == 'vehicles' and vehicles:
+            chosen.update((names.index(n), n) for n in vehicles)
+        elif name in names:
+            chosen[names.index(name)] = name
+        else:
+            raise ValueError(f'unknown class {name!r}; this model has: {", ".join(names)}')
+    if not chosen:
+        raise ValueError('no classes given')
+    CLASSES.clear()
+    CLASSES.update(sorted(chosen.items()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description='KV260 vehicle detection')
+    parser.add_argument('--cpu-overlay', action='store_true',
+                        help='draw boxes into the camera frame on the CPU (the old display path)')
+    parser.add_argument('--model',
+                        help='1 or 5: that many classes, from models/. Or an .xmodel path. '
+                             'Default: model.xmodel (80 COCO classes)')
+    parser.add_argument('--names',
+                        help="the model's class names, comma-separated, in training order")
+    parser.add_argument('--classes',
+                        help='which classes to show, e.g. person,bicycle,car (use _ or quotes '
+                             'for spaces: stop_sign). Also: all, vehicles. Default: vehicles '
+                             'for a COCO model, all for any other')
+    parser.add_argument('--list-classes', action='store_true',
+                        help='print the COCO class names')
+    arguments = parser.parse_args()
+    if arguments.list_classes:
+        print(', '.join(COCO))
+        return
+    try:
+        model = find_model(arguments.model)
+    except ValueError as error:
+        sys.exit(str(error))
+    if os.geteuid() != 0:
+        sys.exit('Run with sudo: the DPU and camera need root.')
+    kv260cam.load_fpga()    # the bitstream holds the DPU too
+    detector = Detector(model)
+    try:
+        names = model_names(detector.class_count, arguments.names, model)
+        set_classes(arguments.classes, names)
+        anchors = load_anchors(model)
+    except ValueError as error:
+        sys.exit(str(error))
+    print(f'{model.name}: showing {", ".join(CLASSES.values())} ({anchors})')
+    tracker = Tracker()
+
+    # A second thread runs the DPU on one frame while this one prepares the next frame and
+    # shows the last. The picture shows one frame late, so boxes match the frame they are on
+    run = run_cpu_overlay if arguments.cpu_overlay else run_planes
+    with ThreadPoolExecutor(1) as dpu_thread:
+        run(detector, tracker, dpu_thread)
 
 
 if __name__ == '__main__':
