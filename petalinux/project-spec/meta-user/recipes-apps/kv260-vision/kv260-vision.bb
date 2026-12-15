@@ -7,7 +7,8 @@ LICENSE = "CLOSED"
 SRC_URI = "file://kv260cam.py file://system_wrapper.bin file://kv260-vision.dtbo"
 S = "${WORKDIR}"
 inherit python3-dir
-RDEPENDS:${PN} = "python3-core python3-numpy v4l-utils media-ctl i2c-tools"
+# ctypes, fcntl, mmap, libdrm: vehicle_detection's hardware overlay (overlay_planes.py)
+RDEPENDS:${PN} = "python3-core python3-numpy python3-ctypes python3-fcntl python3-mmap libdrm v4l-utils media-ctl i2c-tools"
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
 do_install() {

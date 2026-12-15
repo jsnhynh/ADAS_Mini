@@ -18,6 +18,10 @@ balenaEtcher to flash the SD card
 
 **firmware:** bitstream and overlay, copied to the board.
 
+**vehicle_detection:** DPU vehicle detector. The FPGA shrinks each frame to the model's 512 x 288 (VPSS scaler, media entity "camera_capture output 1") beside the full 1280 x 720 stream ("camera_capture output 0"). Their /dev/video numbers can swap, so the code looks them up by name (`media-ctl -e`). The bitstream, overlay, kernel and kv260cam.py must all come from the same version.
+
+**Detection display:** `detect.py` puts camera buffers straight on the DisplayPort video plane and draws boxes on the graphics plane (`overlay_planes.py`, `v4l2_capture.py`). It needs python3-ctypes, python3-fcntl, python3-mmap and libdrm (listed in the kv260-vision recipe), plus OpenCV and NumPy as before. Copy the whole `vehicle_detection` folder and the matching `kv260cam.py` to the board. Runs on the KV260; to check the display assumptions, run `sudo python3 probe_planes.py`, see `docs/overlay_planes_test_plan.md`. It needs the bitstream built from this design; the files in `firmware/` are older and lack the working scaled stream. The `.xmodel` files for `--model 1` and `--model 5` are not in git: copy them into `vehicle_detection/models/`, next to their `.names` and `.anchors` files. `detect.py --cpu-overlay` keeps the old display path. `detect.py --classes person,bicycle,car` picks which of the model's 80 COCO classes to show (default: vehicles; `--list-classes` lists them). Distance is shown only for classes with a known width (`WIDTH_M`). `--model 1` or `--model 5` picks the `*_1cls*` / `*_5cls*` model in `vehicle_detection/models/`; `--model file.xmodel` runs another model with the same output layout; its class count is read from the model, and names come from `--names a,b,...` or a `file.names` text file next to it.
+
 **overlay:** overlay source, tells Linux what is in the FPGA (addresses, drivers, camera) and which bitstream to load.
 
 **vivado:** Vivado project, DPU IP, .xsa, dpu_arch.json.

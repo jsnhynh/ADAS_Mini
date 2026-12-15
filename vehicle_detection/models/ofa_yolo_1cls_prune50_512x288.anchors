@@ -1,0 +1,4 @@
+# from slim_50_full.pt, pixels of the 512x288 input: cell size 8, 16, 32
+6,5, 11,8, 19,11
+22,19, 39,22, 43,42
+87,41, 111,80, 266,155

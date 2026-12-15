@@ -1,11 +1,14 @@
 /*
  * Pcam 5C (OV5640) on KV260 connector J9, added to the overlay generated from the XSA.
  * Describes what the generator cannot see: the sensor on the I2C switch, its power and clock,
- * and the video links CSI-2 RX -> demosaic -> gamma -> subset converter -> VDMA (/dev/video0).
+ * and the video links CSI-2 RX -> demosaic -> gamma -> subset converter -> broadcaster, then
+ *   broadcaster -> VDMA                  (/dev/video0, full frame)
+ *   broadcaster -> VPSS scaler -> VDMA   (/dev/video1, detector input)
+ * Both video devices must be streaming before either one delivers frames.
  */
 
 &gpio_camera {
-    /* Line 0 = camera power (CAM_PWUP), 1/2 = demosaic/gamma reset (active low, the drivers release them). */
+    /* Line 0 = camera power (CAM_PWUP), 1/2/3 = demosaic/gamma/scaler reset (active low, the drivers release them). */
     xlnx,tri-default = <0>;
     xlnx,tri-default-2 = <0>;
     xlnx,dout-default = <0>;
@@ -14,6 +17,7 @@
 
 &demosaic_pcam { reset-gpios = <&gpio_camera 1 1>; };
 &gamma_pcam { reset-gpios = <&gpio_camera 2 1>; };
+&vpss_scaler { reset-gpios = <&gpio_camera 3 1>; };
 &mipi_csi_port0csi2_pcam { xlnx,video-width = <8>; };
 &mipi_csi_port1csi2_pcam { xlnx,video-width = <8>; };
 &gamma_outgamma_pcam { remote-endpoint = <&camera_subset_in>; };
@@ -48,18 +52,30 @@
             #address-cells = <1>;
             #size-cells = <0>;
             port@0 { reg = <0>; camera_subset_in: endpoint { remote-endpoint = <&gamma_outgamma_pcam>; }; };
-            port@1 { reg = <1>; camera_subset_out: endpoint { remote-endpoint = <&camera_capture_in>; }; };
+            port@1 { reg = <1>; camera_subset_out: endpoint { remote-endpoint = <&broadcaster_in>; }; };
+        };
+    };
+
+    camera_broadcaster {
+        compatible = "xlnx,axis-broadcaster-1.1";
+        ports {
+            #address-cells = <1>;
+            #size-cells = <0>;
+            port@0 { reg = <0>; broadcaster_in: endpoint { remote-endpoint = <&camera_subset_out>; }; };
+            port@1 { reg = <1>; broadcaster_out_full: endpoint { remote-endpoint = <&camera_capture_in>; }; };
+            port@2 { reg = <2>; broadcaster_out_scaled: endpoint { remote-endpoint = <&scaler_in>; }; };
         };
     };
 
     camera_capture {
         compatible = "xlnx,video";
-        dmas = <&vdma_camera 1>;
-        dma-names = "port0";
+        dmas = <&vdma_camera 1>, <&vdma_scaled 1>;
+        dma-names = "port0", "port1";
         ports {
             #address-cells = <1>;
             #size-cells = <0>;
-            port@0 { reg = <0>; direction = "input"; camera_capture_in: endpoint { remote-endpoint = <&camera_subset_out>; }; };
+            port@0 { reg = <0>; direction = "input"; camera_capture_in: endpoint { remote-endpoint = <&broadcaster_out_full>; }; };
+            port@1 { reg = <1>; direction = "input"; capture_scaled_in: endpoint { remote-endpoint = <&scaler_out>; }; };
         };
     };
 };

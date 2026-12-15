@@ -190,19 +190,19 @@
             },
             "V3": {
                 "VT": "AC",
-                "BA": "0x000",
-                "HA": "0xFFF",
+                "BA": "0x00000",
+                "HA": "0x0FFFF",
                 "BP": "C_BASEADDR",
                 "HP": "C_HIGHADDR",
-                "MA": "csirxss_s_axi",
-                "MX": "/csi2_pcam",
-                "MI": "csirxss_s_axi",
-                "MS": "rx",
-                "MV": "xilinx.com:ip:mipi_csi2_rx_subsystem:5.3",
-                "SX": "/csi2_pcam/rx",
-                "SI": "s_axi",
-                "SS": "reg0",
-                "SV": "xilinx.com:ip:mipi_csi2_rx_ctrl:1.0",
+                "MA": "s_axi_ctrl",
+                "MX": "/vpss_scaler",
+                "MI": "s_axi_ctrl",
+                "MS": "SEG_hsc_Reg",
+                "MV": "xilinx.com:ip:v_proc_ss:2.3",
+                "SX": "/vpss_scaler/hsc",
+                "SI": "s_axi_CTRL",
+                "SS": "Reg",
+                "SV": "xilinx.com:ip:v_hscaler:1.1",
                 "TM": "data",
                 "TU": "register"
             },
@@ -284,6 +284,61 @@
             },
             "V8": {
                 "VT": "AC",
+                "BA": "0x00000000",
+                "HA": "0x7FFFFFFF",
+                "BP": "C_BASEADDR",
+                "HP": "C_HIGHADDR",
+                "MA": "Data_S2MM",
+                "MX": "/vdma_scaled",
+                "MI": "M_AXI_S2MM",
+                "MS": "SEG_zynq_ultra_ps_e_0_HP3_DDR_LOW",
+                "MV": "xilinx.com:ip:axi_vdma:6.3",
+                "SX": "/zynq_ultra_ps_e_0",
+                "SI": "S_AXI_HP3_FPD",
+                "MM": "SAXIGP5",
+                "SS": "HP3_DDR_LOW",
+                "SV": "xilinx.com:ip:zynq_ultra_ps_e:3.5",
+                "TM": "both",
+                "TU": "memory"
+            },
+            "V9": {
+                "VT": "AC",
+                "BA": "0x10000",
+                "HA": "0x1FFFF",
+                "BP": "C_BASEADDR",
+                "HP": "C_HIGHADDR",
+                "MA": "s_axi_ctrl",
+                "MX": "/vpss_scaler",
+                "MI": "s_axi_ctrl",
+                "MS": "SEG_reset_sel_axis_Reg",
+                "MV": "xilinx.com:ip:v_proc_ss:2.3",
+                "SX": "/vpss_scaler/reset_sel_axis",
+                "SI": "S_AXI",
+                "SS": "Reg",
+                "SV": "xilinx.com:ip:axi_gpio:2.0",
+                "TM": "both",
+                "TU": "register"
+            },
+            "V10": {
+                "VT": "AC",
+                "BA": "0x20000",
+                "HA": "0x2FFFF",
+                "BP": "C_BASEADDR",
+                "HP": "C_HIGHADDR",
+                "MA": "s_axi_ctrl",
+                "MX": "/vpss_scaler",
+                "MI": "s_axi_ctrl",
+                "MS": "SEG_vsc_Reg",
+                "MV": "xilinx.com:ip:v_proc_ss:2.3",
+                "SX": "/vpss_scaler/vsc",
+                "SI": "s_axi_CTRL",
+                "SS": "Reg",
+                "SV": "xilinx.com:ip:v_vscaler:1.1",
+                "TM": "data",
+                "TU": "register"
+            },
+            "V11": {
+                "VT": "AC",
                 "BA": "0x0080000000",
                 "HA": "0x0080FFFFFF",
                 "BP": "C_BASEADDR",
@@ -300,7 +355,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V9": {
+            "V12": {
                 "VT": "AC",
                 "BA": "0x0081000000",
                 "HA": "0x0081000FFF",
@@ -318,7 +373,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V10": {
+            "V13": {
                 "VT": "AC",
                 "BA": "0x0081010000",
                 "HA": "0x008101FFFF",
@@ -336,7 +391,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V11": {
+            "V14": {
                 "VT": "AC",
                 "BA": "0x0081020000",
                 "HA": "0x008102FFFF",
@@ -354,7 +409,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V12": {
+            "V15": {
                 "VT": "AC",
                 "BA": "0x0081030000",
                 "HA": "0x008103FFFF",
@@ -372,7 +427,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V13": {
+            "V16": {
                 "VT": "AC",
                 "BA": "0x0081040000",
                 "HA": "0x008104FFFF",
@@ -390,7 +445,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V14": {
+            "V17": {
                 "VT": "AC",
                 "BA": "0x0081050000",
                 "HA": "0x008105FFFF",
@@ -408,7 +463,43 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V15": {
+            "V18": {
+                "VT": "AC",
+                "BA": "0x0081060000",
+                "HA": "0x008106FFFF",
+                "BP": "C_BASEADDR",
+                "HP": "C_HIGHADDR",
+                "MA": "Data",
+                "MX": "/zynq_ultra_ps_e_0",
+                "MI": "M_AXI_HPM0_LPD",
+                "MS": "SEG_vdma_scaled_Reg",
+                "MV": "xilinx.com:ip:zynq_ultra_ps_e:3.5",
+                "SX": "/vdma_scaled",
+                "SI": "S_AXI_LITE",
+                "SS": "Reg",
+                "SV": "xilinx.com:ip:axi_vdma:6.3",
+                "TM": "both",
+                "TU": "register"
+            },
+            "V19": {
+                "VT": "AC",
+                "BA": "0x0081080000",
+                "HA": "0x00810BFFFF",
+                "BP": "C_BASEADDR",
+                "HP": "C_HIGHADDR",
+                "MA": "Data",
+                "MX": "/zynq_ultra_ps_e_0",
+                "MI": "M_AXI_HPM0_LPD",
+                "MS": "SEG_vpss_scaler_Reg",
+                "MV": "xilinx.com:ip:zynq_ultra_ps_e:3.5",
+                "SX": "/vpss_scaler",
+                "SI": "s_axi_ctrl",
+                "SS": "Reg",
+                "SV": "xilinx.com:ip:v_proc_ss:2.3",
+                "TM": "both",
+                "TU": "register"
+            },
+            "V20": {
                 "VT": "ACE",
                 "BA": "0x00C0000000",
                 "HA": "0x00DFFFFFFF",
@@ -427,7 +518,7 @@
                 "TM": "both",
                 "TU": "memory"
             },
-            "V16": {
+            "V21": {
                 "VT": "ACE",
                 "BA": "0x00C0000000",
                 "HA": "0x00DFFFFFFF",
@@ -446,7 +537,7 @@
                 "TM": "both",
                 "TU": "memory"
             },
-            "V17": {
+            "V22": {
                 "VT": "ACE",
                 "BA": "0x00C0000000",
                 "HA": "0x00DFFFFFFF",
@@ -465,7 +556,7 @@
                 "TM": "both",
                 "TU": "memory"
             },
-            "V18": {
+            "V23": {
                 "VT": "ACE",
                 "BA": "0xC0000000",
                 "HA": "0xDFFFFFFF",
@@ -484,7 +575,26 @@
                 "TM": "both",
                 "TU": "memory"
             },
-            "V19": {
+            "V24": {
+                "VT": "ACE",
+                "BA": "0xC0000000",
+                "HA": "0xDFFFFFFF",
+                "BP": "C_BASEADDR",
+                "HP": "C_HIGHADDR",
+                "MA": "Data_S2MM",
+                "MX": "/vdma_scaled",
+                "MI": "M_AXI_S2MM",
+                "MS": "SEG_zynq_ultra_ps_e_0_HP3_QSPI",
+                "MV": "xilinx.com:ip:axi_vdma:6.3",
+                "SX": "/zynq_ultra_ps_e_0",
+                "SI": "S_AXI_HP3_FPD",
+                "MM": "SAXIGP5",
+                "SS": "HP3_QSPI",
+                "SV": "xilinx.com:ip:zynq_ultra_ps_e:3.5",
+                "TM": "both",
+                "TU": "memory"
+            },
+            "V25": {
                 "VT": "ACE",
                 "BA": "0x00FF000000",
                 "HA": "0x00FFFFFFFF",
@@ -503,7 +613,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V20": {
+            "V26": {
                 "VT": "ACE",
                 "BA": "0x00FF000000",
                 "HA": "0x00FFFFFFFF",
@@ -522,7 +632,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V21": {
+            "V27": {
                 "VT": "ACE",
                 "BA": "0x00FF000000",
                 "HA": "0x00FFFFFFFF",
@@ -541,7 +651,7 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V22": {
+            "V28": {
                 "VT": "ACE",
                 "BA": "0xFF000000",
                 "HA": "0xFFFFFFFF",
@@ -560,7 +670,45 @@
                 "TM": "both",
                 "TU": "register"
             },
-            "V23": {
+            "V29": {
+                "VT": "ACE",
+                "BA": "0xFF000000",
+                "HA": "0xFFFFFFFF",
+                "BP": "C_BASEADDR",
+                "HP": "C_HIGHADDR",
+                "MA": "Data_S2MM",
+                "MX": "/vdma_scaled",
+                "MI": "M_AXI_S2MM",
+                "MS": "SEG_zynq_ultra_ps_e_0_HP3_LPS_OCM",
+                "MV": "xilinx.com:ip:axi_vdma:6.3",
+                "SX": "/zynq_ultra_ps_e_0",
+                "SI": "S_AXI_HP3_FPD",
+                "MM": "SAXIGP5",
+                "SS": "HP3_LPS_OCM",
+                "SV": "xilinx.com:ip:zynq_ultra_ps_e:3.5",
+                "TM": "both",
+                "TU": "register"
+            },
+            "V30": {
+                "VT": "ACE",
+                "BA": "0x800000000",
+                "HA": "0x8FFFFFFFF",
+                "BP": "C_BASEADDR",
+                "HP": "C_HIGHADDR",
+                "MA": "Data_S2MM",
+                "MX": "/vdma_scaled",
+                "MI": "M_AXI_S2MM",
+                "MS": "SEG_zynq_ultra_ps_e_0_HP3_DDR_HIGH",
+                "MV": "xilinx.com:ip:axi_vdma:6.3",
+                "SX": "/zynq_ultra_ps_e_0",
+                "SI": "S_AXI_HP3_FPD",
+                "MM": "SAXIGP5",
+                "SS": "HP3_DDR_HIGH",
+                "SV": "xilinx.com:ip:zynq_ultra_ps_e:3.5",
+                "TM": "both",
+                "TU": "memory"
+            },
+            "V31": {
                 "VT": "ACE",
                 "BA": "0x0800000000",
                 "HA": "0x0FFFFFFFFF",
@@ -579,7 +727,7 @@
                 "TM": "both",
                 "TU": "memory"
             },
-            "V24": {
+            "V32": {
                 "VT": "ACE",
                 "BA": "0x0800000000",
                 "HA": "0x0FFFFFFFFF",
@@ -598,7 +746,7 @@
                 "TM": "both",
                 "TU": "memory"
             },
-            "V25": {
+            "V33": {
                 "VT": "ACE",
                 "BA": "0x0800000000",
                 "HA": "0x0FFFFFFFFF",
@@ -617,7 +765,7 @@
                 "TM": "both",
                 "TU": "memory"
             },
-            "V26": {
+            "V34": {
                 "VT": "ACE",
                 "BA": "0x800000000",
                 "HA": "0xFFFFFFFFF",
@@ -763,6 +911,46 @@
             },
             {
                 "src": "V26",
+                "trg": "V2",
+                "EH": "2"
+            },
+            {
+                "src": "V27",
+                "trg": "V2",
+                "EH": "2"
+            },
+            {
+                "src": "V28",
+                "trg": "V2",
+                "EH": "2"
+            },
+            {
+                "src": "V29",
+                "trg": "V2",
+                "EH": "2"
+            },
+            {
+                "src": "V30",
+                "trg": "V2",
+                "EH": "2"
+            },
+            {
+                "src": "V31",
+                "trg": "V2",
+                "EH": "2"
+            },
+            {
+                "src": "V32",
+                "trg": "V2",
+                "EH": "2"
+            },
+            {
+                "src": "V33",
+                "trg": "V2",
+                "EH": "2"
+            },
+            {
+                "src": "V34",
                 "trg": "V2",
                 "EH": "2"
             }
